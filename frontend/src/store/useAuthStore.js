@@ -99,7 +99,6 @@ export const useAuthStore = create((set, get) => ({
 
     const newSocket = io(SOCKET_URL, {
       withCredentials: true,
-      query: { userId: authUser._id },
     });
 
     newSocket.on("getOnlineUsers", (userIds) => {
