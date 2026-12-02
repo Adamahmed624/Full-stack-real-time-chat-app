@@ -1,39 +1,53 @@
+import "dotenv/config";
 import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import { app, server } from "./lib/socket.js";
+import { connectDB } from "./lib/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
-import dotenv from "dotenv";
-import { connectDB } from "./lib/db.js";
-import cookieParser from "cookie-parser";
-import cors from "cors";
-import { app, server } from "./lib/socket.js";
-import path from "path";
 
-dotenv.config();
+const PORT = process.env.PORT || 5001;
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
 
-const PORT = process.env.PORT;
-const __dirname = path.resolve();
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow server-to-server and same-origin requests without an Origin header.
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
 
-app.use(express.json());
+    return callback(new Error(`CORS: origin ${origin} is not allowed`));
+  },
+  credentials: true,
+};
+
+app.set("trust proxy", 1);
+app.use(cors(corsOptions));
+app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-    credentials: true,
-  }),
-);
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
 
-if (process.env.NODE_ENV == "production") {
-  app.use(express.static(path.join(__dirname, "../frontend/dist")));
+const startServer = async () => {
+  try {
+    await connectDB();
 
-  app.get("*", (req, res) => {
-    res.sendFile(path.join(__dirname, "../frontend", "dist", "index.html"));
-  });
-}
+    server.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error);
+    process.exit(1);
+  }
+};
 
-server.listen(PORT, () => {
-  console.log("server is running on PORT:" + PORT);
-  connectDB();
-});
+startServer();
